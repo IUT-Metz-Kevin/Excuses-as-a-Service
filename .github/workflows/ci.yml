@@ -1,14 +1,32 @@
 name: ci
 
 on:
+  push:
+    branches: [main]
   pull_request:
 
 permissions:
   contents: read
 
 jobs:
-  node-version:
+  test:
+    name: Tests (lint, build, unit, e2e)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: excuses
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/excuses
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -16,4 +34,14 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: 24
-      - run: node --version
+          cache: npm
+      - name: Installer les dépendances
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Build
+        run: npm run build
+      - name: Tests unitaires
+        run: npm test
+      - name: Tests e2e
+        run: npm run test:e2e

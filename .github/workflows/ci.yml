@@ -88,3 +88,30 @@ jobs:
           done
           echo "La nouvelle version n'est pas en ligne après 3 min" >&2
           exit 1
+
+  notify-ok:
+    name: Notification Discord - succès
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Notify Discord — deployed
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          curl -fsS -X POST "${{ secrets.DISCORD_WEBHOOK_URL }}" \
+            -H "Content-Type: application/json" \
+            -d "{\"content\":\"✅ excuses-as-a-service déployé : ${APP_URL} (sha ${GITHUB_SHA:0:7})\"}"
+
+  notify-ko:
+    name: Notification Discord - échec (si un job casse)
+    needs: [test, image, deploy]
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Notify Discord — failed
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          curl -fsS -X POST "${{ secrets.DISCORD_WEBHOOK_URL }}" \
+            -H "Content-Type: application/json" \
+            -d "{\"content\":\"❌ Pipeline en échec (sha ${GITHUB_SHA:0:7}) : ${RUN_URL}\"}"

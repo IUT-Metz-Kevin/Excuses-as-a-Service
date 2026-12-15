@@ -56,7 +56,7 @@ jobs:
         run: docker run --rm -v "$GITHUB_WORKSPACE:/repo" zricethezav/gitleaks:v8.24.3 dir /repo
 
   image:
-    name: Image (build, scan, push) - main seulement
+    name: Image (build, scan, smoke test, push) - main seulement
     needs: [test, security]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -83,6 +83,27 @@ jobs:
             BUILD_DATE=${{ github.event.head_commit.timestamp }}
       - name: Scan image for vulnerabilities (Trivy)
         run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.58.2 image --severity HIGH,CRITICAL --exit-code 1 excuses:ci
+      - name: Smoke test — run image and hit /excuses/random
+        run: |
+          docker network create smoke
+          docker run -d --name pg --network smoke \
+            -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=excuses \
+            postgres:16-alpine
+          for i in $(seq 1 30); do
+            docker exec pg pg_isready -U postgres -q && break
+            echo "attente postgres ($i/30)"
+            sleep 1
+          done
+          docker run -d --name app --network smoke -p 3000:3000 \
+            -e DATABASE_URL=postgres://postgres:postgres@pg:5432/excuses \
+            excuses:ci
+          for i in $(seq 1 30); do
+            curl -fsS localhost:3000/health >/dev/null 2>&1 && break
+            echo "attente application ($i/30)"
+            sleep 1
+          done
+          curl -fsS localhost:3000/excuses/random
+          echo "smoke test OK"
       - name: Push image
         run: |
           IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/excuses-as-a-service"

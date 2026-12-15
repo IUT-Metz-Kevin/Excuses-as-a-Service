@@ -69,3 +69,22 @@ jobs:
             -t "${IMAGE}:${TAG}" \
             .
           docker push "${IMAGE}:${TAG}"
+
+  deploy:
+    name: Déploiement Render - main seulement
+    needs: image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render deploy
+        run: |
+          curl -fsS -X POST "${{ secrets.RENDER_DEPLOY_HOOK }}&imgURL=ghcr.io%2F${GITHUB_REPOSITORY_OWNER,,}%2Fexcuses-as-a-service%3Asha-${GITHUB_SHA:0:7}"
+      - name: Wait for the new version
+        run: |
+          for i in $(seq 1 18); do
+            BODY="$(curl -fsS "${{ vars.APP_URL }}/version" 2>/dev/null || true)"
+            echo "essai $i : $BODY"
+            echo "$BODY" | grep -q "${GITHUB_SHA:0:7}" && exit 0
+            sleep 10
+          done
+          echo "La nouvelle version n'est pas en ligne après 3 min" >&2
+          exit 1
